@@ -1,0 +1,289 @@
+{
+  "generated_at": "2026-12-08T13:01:57+00:00",
+  "drill_run_id": "20261208125713",
+  "runtime": "local",
+  "max_slot_wal_keep_size_mb": 16,
+  "summary": {
+    "checks_total": 55,
+    "passed": 54,
+    "failed": 1
+  },
+  "checks": [
+    {
+      "ok": true,
+      "name": "初始备库就绪（pg_isready）",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "初始复制：主库看到 dle-replica=streaming 且槽 active",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "主库可写（pg_is_in_recovery=f）",
+      "detail": "got=f"
+    },
+    {
+      "ok": true,
+      "name": "API /health 可达（http://127.0.0.1:8001, v1.1.0）",
+      "detail": "{\"status\":\"ok\",\"service\":\"dle-export-api\",\"version\":\"1.1.0\"}"
+    },
+    {
+      "ok": true,
+      "name": "部署日志持续写入器在主库写日志",
+      "detail": "pid=2117 tag=DRILL_WRITER_20261208125713"
+    },
+    {
+      "ok": true,
+      "name": "API 恢复轮次 A 创建 201 并记录起始 LSN",
+      "detail": "id=1375393220a7 start=0/303E6F8"
+    },
+    {
+      "ok": true,
+      "name": "原卷哨兵已写入备库 PGDATA",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "短停前槽 active=true 且 wal_status=reserved",
+      "detail": "active=t wal=reserved restart=0/303E838 cap=16MB"
+    },
+    {
+      "ok": true,
+      "name": "备库已停止（端口/容器不可连）",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "备库离线时恢复轮次 A 状态为 replica_offline/in_progress（不谎报 ready）",
+      "detail": "mid_status=replica_offline"
+    },
+    {
+      "ok": true,
+      "name": "/docs 拓扑接口在备库离线时仍 200 且返回主库槽状态",
+      "detail": "http=200 verdict=resume_existing_volume wal=reserved"
+    },
+    {
+      "ok": true,
+      "name": "拓扑中备库段为 null 且带 replica_error（不 500）",
+      "detail": "replica_is_null=1"
+    },
+    {
+      "ok": true,
+      "name": "主库停机窗口写入短停标记与 200 条批次日志",
+      "detail": "marker_count=1 lsn 0/303E6F8 -> 0/304B708"
+    },
+    {
+      "ok": true,
+      "name": "短停量级 + CHECKPOINT 后原槽仍有效（wal_status=reserved，裁决 resume）",
+      "detail": "wal=reserved verdict=resume_existing_volume restart=0/303E838"
+    },
+    {
+      "ok": true,
+      "name": "slot-status 查不到主库 -> 退出 42 且输出“待核实”",
+      "detail": "exit=42 grep=1"
+    },
+    {
+      "ok": true,
+      "name": "rebuild-replica 查不到槽状态 -> 退出 42，不执行重建",
+      "detail": "exit=42 grep=1"
+    },
+    {
+      "ok": true,
+      "name": "待核实分支后备库原卷与哨兵均保留（未清空 PGDATA）",
+      "detail": "sentinel still present"
+    },
+    {
+      "ok": true,
+      "name": "阶段A 备库原卷启动并可连",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "阶段A 备库回放追平本轮起始 LSN=0/303E6F8",
+      "detail": "gate=t|0/304B7B8|-53440"
+    },
+    {
+      "ok": true,
+      "name": "阶段A 主库重新看到 dle-replica=streaming、槽 active",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "短停续传使用【原卷】：PGDATA 哨兵仍在（未做基础备份/清空）",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "短停窗口标记日志已从备库读到（marker=1）",
+      "detail": "replica marker count=1"
+    },
+    {
+      "ok": true,
+      "name": "短停窗口 200 条批次日志已从备库读到",
+      "detail": "replica batch count=200"
+    },
+    {
+      "ok": true,
+      "name": "API 轮次 A 最终 status=ready 且 replay_caught_up=true（LSN 闸门）",
+      "detail": "final=ready caught=true start=0/303E6F8"
+    },
+    {
+      "ok": true,
+      "name": "阶段B 备库已停止",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "超限前槽处于有效状态（wal_status=reserved）",
+      "detail": "wal=reserved restart=0/304B7B8"
+    },
+    {
+      "ok": true,
+      "name": "记录槽冻结点对应 WAL 段与回收前最旧段",
+      "detail": "restart_lsn=0/304B7B8 segment=000000010000000000000003 oldest=000000010000000000000002"
+    },
+    {
+      "ok": true,
+      "name": "写入 WAL 使离线槽保留量超过上限（16MB 的 4 倍）",
+      "detail": "behind≈73MB"
+    },
+    {
+      "ok": true,
+      "name": "检查点后原槽失效：wal_status=lost / 裁决 rebuild_required",
+      "detail": "wal=lost verdict=rebuild_required restart_after=<null>"
+    },
+    {
+      "ok": true,
+      "name": "冻结点 WAL 段 000000010000000000000003 已回收（pg_wal 中不存在）",
+      "detail": "oldest_now=000000010000000000000007"
+    },
+    {
+      "ok": true,
+      "name": "pg_wal 最旧段已新于槽冻结段（WAL 确实按检查点回收）",
+      "detail": "oldest 000000010000000000000002 -> 000000010000000000000007"
+    },
+    {
+      "ok": true,
+      "name": "slot-status.sh 对失效槽退出 0 并裁决 rebuild_required/lost",
+      "detail": "exit=0"
+    },
+    {
+      "ok": true,
+      "name": "GET /api/recovery/slot 在备库离线时返回 200 且裁决 rebuild_required",
+      "detail": "http=200 verdict=rebuild_required wal=lost"
+    },
+    {
+      "ok": true,
+      "name": "/docs 拓扑接口在备库离线+槽失效时仍显示主库槽状态(wal_status=lost)",
+      "detail": "http=200 verdict=rebuild_required wal=lost"
+    },
+    {
+      "ok": true,
+      "name": "Swagger /docs 可访问（200）",
+      "detail": "http=200"
+    },
+    {
+      "ok": true,
+      "name": "OpenAPI 已注册 /api/recovery/rounds 等新路径",
+      "detail": "matches=1"
+    },
+    {
+      "ok": true,
+      "name": "API 恢复轮次 B 创建 201（重建轮起始 LSN=0/8003198）",
+      "detail": "id=c0ea272770ac"
+    },
+    {
+      "ok": true,
+      "name": "首次重建观测到 pg_basebackup 正在进行（确定强停窗口）",
+      "detail": "saw=1"
+    },
+    {
+      "ok": true,
+      "name": "首次重建命令/备份进程被强停（非零退出）",
+      "detail": "rb1_exit=137"
+    },
+    {
+      "ok": true,
+      "name": "强停后备库 PGDATA 残留半成品基础备份",
+      "detail": "entries=1300"
+    },
+    {
+      "ok": true,
+      "name": "重建状态标记停在未完成阶段（供重跑识别）",
+      "detail": "phase=basebackup"
+    },
+    {
+      "ok": true,
+      "name": "成功重跑的重建备份窗口内写入标记 A2",
+      "detail": "saw_basebackup=1"
+    },
+    {
+      "ok": true,
+      "name": "重跑同一重建命令退出 0",
+      "detail": "rb2_exit=0（见 rebuild-attempt2.log）"
+    },
+    {
+      "ok": true,
+      "name": "重跑输出 REBUILD_READY（含 LSN 闸门）",
+      "detail": "  round_start_lsn   : 0/A034B38   replica_replay_lsn: 0/C0020A0 "
+    },
+    {
+      "ok": true,
+      "name": "重建标记最终 phase=done",
+      "detail": "phase=done"
+    },
+    {
+      "ok": true,
+      "name": "API 恢复轮次 B 在重建回放追平起始 LSN 后报告 ready",
+      "detail": "final=ready api_status=ready caught=true start=0/8003198"
+    },
+    {
+      "ok": true,
+      "name": "重建后备库最终追平主库当前 LSN",
+      "detail": "primary=0/C0020A0"
+    },
+    {
+      "ok": true,
+      "name": "强停前重建窗口标记 A1 最终可从【备库】读到（新基础备份包含主库已提交日志）",
+      "detail": "replica count=1"
+    },
+    {
+      "ok": true,
+      "name": "重跑重建窗口标记 A2 最终可从【备库】读到",
+      "detail": "replica count=1"
+    },
+    {
+      "ok": true,
+      "name": "持续写入器在停机+重建期间写入的样例日志条数主备一致",
+      "detail": "primary=277 replica=277"
+    },
+    {
+      "ok": true,
+      "name": "持续写入器序号主备一致（重建期间日志无丢失）",
+      "detail": "max_seq primary=277 replica=277"
+    },
+    {
+      "ok": false,
+      "name": "重建后槽为全新有效槽（active=t, wal_status=reserved）且备库 streaming",
+      "detail": "active=t wal=unreserved restart=0/C0020A0"
+    },
+    {
+      "ok": true,
+      "name": "重建后主库 pg_stat_replication 恢复 streaming",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "重建后原卷哨兵已消失（确认走的是全新基础备份而非旧卷）",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "重建后 slot-status 裁决回到 resume_existing_volume",
+      "detail": "exit=0 verdict=resume_existing_volume"
+    }
+  ],
+  "run_dir": "/tmp/dle-slot-wal-drill-20261208125713"
+}

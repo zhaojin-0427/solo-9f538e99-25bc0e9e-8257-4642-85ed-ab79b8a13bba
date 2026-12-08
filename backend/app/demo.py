@@ -13,6 +13,7 @@ from fastapi import APIRouter, HTTPException
 
 from . import config
 from .db import connect
+from .recovery import build_slot_info, parse_size_mb
 from .schemas import DemoCleanupRequest, DemoCorrectRequest, DemoSeedRequest
 
 router = APIRouter(prefix="/api/demo", tags=["demo 演示控制"])
@@ -243,20 +244,38 @@ def demo_state() -> dict:
     }
 
 
-@router.get("/topology", summary="查看一主一备复制拓扑与回放延迟")
+@router.get("/topology", summary="查看一主一备复制拓扑、复制槽保留状态与回放延迟（备库离线仍返回主库槽状态）")
 def topology() -> dict:
-    result: dict = {"primary": None, "replica": None, "replication": [], "replica_receiver": None}
+    result: dict = {
+        "primary": None,
+        "replica": None,
+        "replica_error": None,
+        "replication": [],
+        "replica_receiver": None,
+        "replication_slots": [],
+        "slot_verdict": None,
+    }
 
+    # 主库是拓扑与复制槽状态的权威来源：即使备库容器停机/重建，这一段也必须成功返回。
     pconn = connect(config.PRIMARY_DSN)
     try:
         with pconn.cursor() as cur:
             cur.execute("SELECT pg_is_in_recovery(), pg_current_wal_lsn()::text, version()")
             in_rec, lsn, version = cur.fetchone()
+            cur.execute(
+                "SELECT current_setting('max_slot_wal_keep_size'), "
+                "current_setting('wal_keep_size')"
+            )
+            cap_raw, keep_raw = cur.fetchone()
             result["primary"] = {
                 "dsn_host": config.PRIMARY_DSN.rsplit("@", 1)[-1],
                 "is_in_recovery": bool(in_rec),
                 "current_wal_lsn": lsn,
                 "version": version.split(",")[0],
+                "max_slot_wal_keep_size_raw": str(cap_raw),
+                "max_slot_wal_keep_size_mb": parse_size_mb(cap_raw),
+                "wal_keep_size_raw": str(keep_raw),
+                "wal_keep_size_mb": parse_size_mb(keep_raw),
             }
             cur.execute(
                 """
@@ -267,39 +286,90 @@ def topology() -> dict:
             )
             cols = [d.name for d in cur.description]
             result["replication"] = [dict(zip(cols, row)) for row in cur.fetchall()]
+
+            # SELECT * 兼容 PG16（无 invalidated 列）与 PG17+；槽失效在 PG16 看 wal_status='lost'
+            cur.execute("SELECT * FROM pg_replication_slots ORDER BY slot_name")
+            slot_cols = [d.name for d in cur.description]
+            slot_rows = [dict(zip(slot_cols, row)) for row in cur.fetchall()]
         pconn.commit()
     finally:
         pconn.close()
 
-    rconn = connect(config.REPLICA_DSN)
-    try:
-        with rconn.cursor() as cur:
-            cur.execute(
-                "SELECT pg_is_in_recovery(), pg_last_wal_replay_lsn()::text, "
-                "pg_last_xact_replay_timestamp()"
-            )
-            in_rec, replay_lsn, replay_ts = cur.fetchone()
-            result["replica"] = {
-                "dsn_host": config.REPLICA_DSN.rsplit("@", 1)[-1],
-                "is_in_recovery": bool(in_rec),
-                "last_replay_lsn": replay_lsn,
-                "last_xact_replay_timestamp": replay_ts.isoformat() if replay_ts else None,
+    cap_mb = result["primary"]["max_slot_wal_keep_size_mb"]
+    primary_lsn = result["primary"]["current_wal_lsn"]
+    slot_summaries: list[dict] = []
+    for row in slot_rows:
+        info = build_slot_info(row, primary_lsn, cap_mb)
+        slot_summaries.append(
+            {
+                "slot_name": info["slot_name"],
+                "active": info["active"],
+                "active_pid": info["active_pid"],
+                "restart_lsn": info["restart_lsn"],
+                "wal_status": info["wal_status"],
+                "safe_wal_size": info["safe_wal_size"],
+                "invalidated": info["invalidated"],
+                "restart_lsn_behind_bytes": info["restart_lsn_behind_bytes"],
+                "cap_bytes": info["cap_bytes"],
+                "verdict": info["verdict"],
+                "verdict_reason": info["verdict_reason"],
             }
-            try:
+        )
+    result["replication_slots"] = slot_summaries
+    target = next((s for s in slot_summaries if s["slot_name"] == config.REPLICATION_SLOT_NAME), None)
+    if target is not None:
+        result["slot_verdict"] = {
+            "slot_name": config.REPLICATION_SLOT_NAME,
+            "verdict": target["verdict"],
+            "verdict_reason": target["verdict_reason"],
+            "wal_status": target["wal_status"],
+            "invalidated": target["invalidated"],
+            "restart_lsn": target["restart_lsn"],
+            "restart_lsn_behind_bytes": target["restart_lsn_behind_bytes"],
+            "cap_bytes": target["cap_bytes"],
+        }
+    else:
+        result["slot_verdict"] = {
+            "slot_name": config.REPLICATION_SLOT_NAME,
+            "verdict": "rebuild_required",
+            "verdict_reason": f"主库不存在槽 {config.REPLICATION_SLOT_NAME!r}，需重建备库并重建槽",
+        }
+
+    # 备库段独立容错：离线/重建中时返回 replica=null + replica_error，HTTP 仍为 200，
+    # /docs 拓扑界面照常展示上面的主库槽状态（需求明确要求）。
+    try:
+        rconn = connect(config.REPLICA_DSN)
+        try:
+            with rconn.cursor() as cur:
                 cur.execute(
-                    "SELECT status, sender_host, sender_port, conninfo FROM pg_stat_wal_receiver"
+                    "SELECT pg_is_in_recovery(), pg_last_wal_replay_lsn()::text, "
+                    "pg_last_xact_replay_timestamp()"
                 )
-                row = cur.fetchone()
-                if row:
-                    result["replica_receiver"] = {
-                        "status": row[0],
-                        "sender_host": row[1],
-                        "sender_port": row[2],
-                    }
-            except psycopg.Error:
-                pass
-        rconn.commit()
-    finally:
-        rconn.close()
+                in_rec, replay_lsn, replay_ts = cur.fetchone()
+                result["replica"] = {
+                    "dsn_host": config.REPLICA_DSN.rsplit("@", 1)[-1],
+                    "is_in_recovery": bool(in_rec),
+                    "last_replay_lsn": replay_lsn,
+                    "last_xact_replay_timestamp": replay_ts.isoformat() if replay_ts else None,
+                }
+                try:
+                    cur.execute(
+                        "SELECT status, sender_host, sender_port, conninfo FROM pg_stat_wal_receiver"
+                    )
+                    row = cur.fetchone()
+                    if row:
+                        result["replica_receiver"] = {
+                            "status": row[0],
+                            "sender_host": row[1],
+                            "sender_port": row[2],
+                        }
+                except psycopg.Error:
+                    pass
+            rconn.commit()
+        finally:
+            rconn.close()
+    except Exception as exc:  # 备库离线不是拓扑接口的错误：主库侧信息才是本接口的必答部分
+        result["replica"] = None
+        result["replica_error"] = f"{type(exc).__name__}: {exc}"[:1000]
 
     return result

@@ -36,6 +36,13 @@ REPLICA_DSN: str = _str(
 
 EXPORT_DIR: Path = Path(_str("EXPORT_DIR", "/data/exports"))
 
+# 物理复制槽名（与 docker/postgres/01-primary-init.sh、备库 primary_slot_name 一致）
+REPLICATION_SLOT_NAME: str = _str("REPLICATION_SLOT_NAME", "replica_slot")
+# 恢复轮次记录（与导出作业同一持久化卷，API 重启后仍可查）
+RECOVERY_STATE_FILE: Path = Path(
+    _str("RECOVERY_STATE_FILE", str(EXPORT_DIR / "recovery-rounds.json"))
+)
+
 DEFAULT_DEADLINE_SECONDS: float = _float("DEFAULT_DEADLINE_SECONDS", 120.0)
 DEFAULT_BATCH_SIZE: int = _int("DEFAULT_BATCH_SIZE", 500)
 

@@ -23,9 +23,19 @@ services:
       - max_wal_senders=10
       - -c
       - max_replication_slots=10
-      # 备库被停掉做“转主库权限”测试时，靠复制槽 + 足够 WAL 保留保证重启后能追上
+      # 因离线复制槽而保留的 WAL 的可配置上限（MB，-1=不限）。
+      # 超过上限后，PostgreSQL 在【检查点】把离线槽置为失效（PG16: wal_status=lost）
+      # 并回收 WAL；值班员据此走 rebuild-replica.sh 重建。演练脚本用小值（如 16）快速触发。
       - -c
-      - wal_keep_size=256MB
+      - max_slot_wal_keep_size=${MAX_SLOT_WAL_KEEP_SIZE_MB:-128}
+      # 主库整体 WAL 保留下限（MB；可带单位如 256MB，裸数字按 MB）
+      - -c
+      - wal_keep_size=${WAL_KEEP_SIZE_MB:-256MB}
+      # 检查点节奏（默认与 PostgreSQL 一致；演练脚本会调小以快速完成重建窗口的检查点）
+      - -c
+      - checkpoint_timeout=${CHECKPOINT_TIMEOUT:-300s}
+      - -c
+      - checkpoint_completion_target=${CHECKPOINT_COMPLETION_TARGET:-0.9}
       - -c
       - hot_standby=on
       # 演示默认关闭 feedback：主库 VACUUM 清理旧行时，备库快照查询会收到恢复冲突
@@ -62,6 +72,8 @@ services:
       PRIMARY_PORT: "5432"
       REPLICATOR_USER: ${REPLICATOR_USER:-replicator}
       REPLICATOR_PASSWORD: ${REPLICATOR_PASSWORD:-repl-pass}
+      # 备库恢复时使用的永久复制槽（与主库初始化脚本创建的槽同名）
+      REPLICATION_SLOT: ${REPLICATION_SLOT_NAME:-replica_slot}
     command:
       - postgres
       - -c
@@ -98,6 +110,7 @@ services:
       # 容器网络内的 DSN（用户名/密码与上面一致）
       PG_PRIMARY_DSN: postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-app-pass}@postgres-primary:5432/${POSTGRES_DB:-deployment}
       PG_REPLICA_DSN: postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-app-pass}@postgres-replica:5432/${POSTGRES_DB:-deployment}
+      REPLICATION_SLOT_NAME: ${REPLICATION_SLOT_NAME:-replica_slot}
       EXPORT_DIR: /data/exports
       DEFAULT_DEADLINE_SECONDS: "${DEFAULT_DEADLINE_SECONDS:-120}"
       DEFAULT_BATCH_SIZE: "${DEFAULT_BATCH_SIZE:-500}"

@@ -1,0 +1,119 @@
+################################################################
+# 复制槽 WAL 上限演练  ts=20261208132030  runtime=local  cap=16MB
+# RUN_DIR=/tmp/dle-slot-wal-drill-20261208132030
+################################################################
+== [0] 启动/复用本地原生 PG16 演练栈（cap=16 MB, checkpoint=30s/0.1）
+==> [1/5] 初始化演练主库数据目录（如需要）
+==> [2/5] 启动主库 :55442（max_slot_wal_keep_size=16MB）
+==> [3/5] 建库 / 复制账号 / 复制槽 / 样例表
+DO
+ pg_create_physical_replication_slot 
+-------------------------------------
+(0 rows)
+
+NOTICE:  relation "deployment_logs" already exists, skipping
+CREATE TABLE
+NOTICE:  relation "idx_deployment_logs_created_at" already exists, skipping
+CREATE INDEX
+==> [4/5] pg_basebackup 初始化演练备库（如需要）
+==> [5/5] 启动演练备库 :55443
+==> 拓扑：
+ application_name |   state   | sync_state 
+------------------+-----------+------------
+ dle-replica      | streaming | async
+(1 row)
+
+  slot_name   | active | wal_status | restart_lsn 
+--------------+--------+------------+-------------
+ replica_slot | t      | reserved   | 0/3000148
+(1 row)
+
+演练栈就绪：primary 127.0.0.1:55442 / replica 127.0.0.1:55443（cap=16MB）
+PASS  初始备库就绪（pg_isready）
+PASS  初始复制：主库看到 dle-replica=streaming 且槽 active
+PASS  主库可写（pg_is_in_recovery=f） -- got=f
+PASS  API /health 可达（http://127.0.0.1:8001, v1.1.0） -- {"status":"ok","service":"dle-export-api","version":"1.1.0"}
+PASS  部署日志持续写入器在主库写日志 -- pid=4516 tag=DRILL_WRITER_20261208132030
+
+========== 阶段 A：短停续传（复用原卷） ==========
+PASS  API 恢复轮次 A 创建 201 并记录起始 LSN -- id=e6eaf66ac239 start=0/3000668
+PASS  原卷哨兵已写入备库 PGDATA
+PASS  短停前槽 active=true 且 wal_status=reserved -- active=t wal=reserved restart=0/30007A8 cap=16MB
+--- 停止备库（模拟短停）---
+[dle-recovery] 停止备库（local）
+PASS  备库已停止（端口/容器不可连）
+PASS  备库离线时恢复轮次 A 状态为 replica_offline/in_progress（不谎报 ready） -- mid_status=replica_offline
+PASS  /docs 拓扑接口在备库离线时仍 200 且返回主库槽状态 -- http=200 verdict=resume_existing_volume wal=reserved
+PASS  拓扑中备库段为 null 且带 replica_error（不 500） -- replica_is_null=1
+--- 停机期间主库照常写部署日志（小量，远低于 cap）---
+PASS  主库停机窗口写入短停标记与 200 条批次日志 -- marker_count=1 lsn 0/3000668 -> 0/300D678
+--- 强制 CHECKPOINT：上限按检查点生效；小量 WAL 不应使槽失效 ---
+PASS  短停量级 + CHECKPOINT 后原槽仍有效（wal_status=reserved，裁决 resume） -- wal=reserved verdict=resume_existing_volume restart=0/30007A8
+--- 安全分支：槽状态不可查询时必须提示待核实且保留原卷 ---
+PASS  slot-status 查不到主库 -> 退出 42 且输出“待核实” -- exit=42 grep=1
+PASS  rebuild-replica 查不到槽状态 -> 退出 42，不执行重建 -- exit=42 grep=1
+PASS  待核实分支后备库原卷与哨兵均保留（未清空 PGDATA） -- sentinel still present
+--- 短停结束：用原卷启动备库追赶 ---
+[dle-recovery] 启动备库并复用现有 PGDATA 原卷（local）
+waiting for server to start.... done
+server started
+PASS  阶段A 备库原卷启动并可连
+PASS  阶段A 备库回放追平本轮起始 LSN=0/3000668 -- gate=t|0/300D728|-53440
+PASS  阶段A 主库重新看到 dle-replica=streaming、槽 active
+PASS  短停续传使用【原卷】：PGDATA 哨兵仍在（未做基础备份/清空）
+PASS  短停窗口标记日志已从备库读到（marker=1） -- replica marker count=1
+PASS  短停窗口 200 条批次日志已从备库读到 -- replica batch count=200
+PASS  API 轮次 A 最终 status=ready 且 replay_caught_up=true（LSN 闸门） -- final=ready caught=true start=0/3000668
+
+========== 阶段 B：超限回收 + 中断重建 + 重跑 ==========
+--- 再次停备库，冻结槽 restart_lsn 与现有 WAL 段清单 ---
+[dle-recovery] 停止备库（local）
+PASS  阶段B 备库已停止
+PASS  超限前槽处于有效状态（wal_status=reserved） -- wal=reserved restart=0/300D728
+PASS  记录槽冻结点对应 WAL 段与回收前最旧段 -- restart_lsn=0/300D728 segment=000000010000000000000003 oldest=000000010000000000000002
+--- 主库持续写大批量 WAL，直到槽保留量 >= cap*4（cap=16MB）---
+    batch=1 槽后移≈24MB（目标≥64MB）
+    batch=2 槽后移≈48MB（目标≥64MB）
+    batch=3 槽后移≈73MB（目标≥64MB）
+PASS  写入 WAL 使离线槽保留量超过上限（16MB 的 4 倍） -- behind≈73MB
+--- CHECKPOINT：max_slot_wal_keep_size 在此生效，槽应被失效、WAL 回收 ---
+PASS  检查点后原槽失效：wal_status=lost / 裁决 rebuild_required -- wal=lost verdict=rebuild_required restart_after=<null>
+PASS  冻结点 WAL 段 000000010000000000000003 已回收（pg_wal 中不存在） -- oldest_now=000000010000000000000007
+PASS  pg_wal 最旧段已新于槽冻结段（WAL 确实按检查点回收） -- oldest 000000010000000000000002 -> 000000010000000000000007
+--- 值班员槽状态命令与 /docs 拓扑/恢复接口（备库仍离线）---
+PASS  slot-status.sh 对失效槽退出 0 并裁决 rebuild_required/lost -- exit=0
+PASS  GET /api/recovery/slot 在备库离线时返回 200 且裁决 rebuild_required -- http=200 verdict=rebuild_required wal=lost
+PASS  /docs 拓扑接口在备库离线+槽失效时仍显示主库槽状态(wal_status=lost) -- http=200 verdict=rebuild_required wal=lost
+PASS  Swagger /docs 可访问（200） -- http=200
+PASS  OpenAPI 已注册 /api/recovery/rounds 等新路径 -- matches=1
+PASS  API 恢复轮次 B 创建 201（重建轮起始 LSN=0/8003198） -- id=358a8bf2fa7b
+--- 第一次执行恢复命令，并在 pg_basebackup 中途强停 ---
+PASS  首次重建观测到 pg_basebackup 正在进行（确定强停窗口） -- saw=1
+[dle-recovery] 强杀重建进程/容器（local）
+PASS  首次重建命令/备份进程被强停（非零退出） -- rb1_exit=137
+PASS  强停后备库 PGDATA 残留半成品基础备份 -- entries=1300
+PASS  重建状态标记停在未完成阶段（供重跑识别） -- phase=basebackup
+--- 重跑【同一命令】恢复（后台运行，备份窗口写入标记 A2）---
+PASS  成功重跑的重建备份窗口内写入标记 A2 -- saw_basebackup=1
+PASS  重跑同一重建命令退出 0 -- rb2_exit=0（见 rebuild-attempt2.log）
+PASS  重跑输出 REBUILD_READY（含 LSN 闸门） --   round_start_lsn   : 0/A003360   replica_replay_lsn: 0/C0009F0 
+PASS  重建标记最终 phase=done -- phase=done
+PASS  API 恢复轮次 B 在重建回放追平起始 LSN 后报告 ready -- final=ready api_status=ready caught=true start=0/8003198
+--- 收尾：停止写入器，等待最终追平，核对重建期间日志在备库可读 ---
+PASS  重建后备库最终追平主库当前 LSN -- primary=0/C0009F0
+PASS  强停前重建窗口标记 A1 最终可从【备库】读到（新基础备份包含主库已提交日志） -- replica count=1
+PASS  重跑重建窗口标记 A2 最终可从【备库】读到 -- replica count=1
+PASS  持续写入器在停机+重建期间写入的样例日志条数主备一致 -- primary=14 replica=14
+PASS  持续写入器序号主备一致（重建期间日志无丢失） -- max_seq primary=14 replica=14
+PASS  重建后槽可用：active=t 且 wal_status 非 lost（PG16 裁决为可续传） -- active=t wal=unreserved restart=0/C0009F0 cap=16MB
+PASS  重建后主库 pg_stat_replication 恢复 streaming
+PASS  重建后的新槽在又一次 CHECKPOINT 后仍有效（未被上限失效为 lost）且保持 active -- post-checkpoint active=t wal=unreserved restart=0/C048000
+PASS  收尾 CHECKPOINT 后备库仍 streaming（槽未被失效、复制未中断）
+PASS  重建后原卷哨兵已消失（确认走的是全新基础备份而非旧卷）
+PASS  重建后 slot-status 裁决回到 resume_existing_volume -- exit=0 verdict=resume_existing_volume
+
+################################################################
+# 演练断言：PASS=57 FAIL=0
+# 产物目录：/tmp/dle-slot-wal-drill-20261208132030（attempt 日志 / 槽状态输出 / checks.tsv）
+################################################################
+structured results -> /workspace/docs/slot-wal-drill-results.json

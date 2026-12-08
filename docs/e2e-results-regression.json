@@ -1,0 +1,527 @@
+{
+  "generated_at": "2026-12-08T13:26:12+0000",
+  "base_url": "http://127.0.0.1:8000",
+  "runtime_mode": "script:/workspace/scripts/local/replica-ctl.sh",
+  "summary": {
+    "checks_total": 40,
+    "passed": 40,
+    "failed": 0
+  },
+  "checks": [
+    {
+      "name": "health 200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "拓扑：主库可写 / 备库 recovery / 至少一个 streaming 复制连接",
+      "ok": true,
+      "detail": "{\"primary\": {\"dsn_host\": \"127.0.0.1:55442/deployment\", \"is_in_recovery\": false, \"current_wal_lsn\": \"0/C0E41A8\", \"version\": \"PostgreSQL 16.16 on x86_64-conda-linux-gnu\", \"max_slot_wal_keep_size_raw\": \"16MB\", \"max_slot_wal_keep_size_mb\": 16, \"wal_keep_size_raw\": \"16MB\", \"wal_keep_size_mb\": 16}, \"replica\": {\"dsn_host\": \"127.0.0.1:55443/deployment\", \"is_in_recovery\": true, \"last_replay_lsn\": \"0/C0E41A8\", \"last_xact_replay_timestamp\": \"2026-12-08T13:21:04.895594+00:00\"}, \"replication\": [{\"application_name\": \"dle-replica\", \"client_addr\": \"127.0.0.1/32\", \"state\": \"streaming\", \"sync_state\": \"async\", \""
+    },
+    {
+      "name": "seed 1200 行（500 旧行）并等备库回放",
+      "ok": true,
+      "detail": "status=200 seed={\"ok\": true, \"rows\": 1200, \"old_rows\": 500, \"total_on_primary\": 1200, \"replay\": {\"caught_up\": true, \"primary_lsn\": \"0/C13F838\", \"replica_replay_lsn\": \"0/C13F838\", \"wal_diff_bytes\": 0}}"
+    },
+    {
+      "name": "E1 创建返回 201",
+      "ok": true,
+      "detail": "status=201 body={'id': 'cc0b15e4c5a2', 'name': 'e1-baseline', 'status': 'running', 'table': 'deployment_logs', 'batch_size': 300, 'deadline_seconds': 60.0, 'deadline_wall_ts': 1796736419.8052285, 'source': 'replica', 'allow_primary_fallback': False, 'pause_after_first_batch': False, 'created_at': '2026-12-08T13:25:"
+    },
+    {
+      "name": "E1 基线导出 completed",
+      "ok": true,
+      "detail": "rec={\"id\": \"cc0b15e4c5a2\", \"name\": \"e1-baseline\", \"status\": \"completed\", \"table\": \"deployment_logs\", \"batch_size\": 300, \"deadline_seconds\": 60.0, \"deadline_wall_ts\": 1796736419.8052285, \"source\": \"replica\", \"allow_primary_fallback\": false, \"pause_after_first_batch\": false, \"created_at\": \"2026-12-08T13:25:59+00:00\", \"started_at\": \"2026-12-08T13:25:59+00:00\", \"finished_at\": \"2026-12-08T13:25:59+00:00\", \"error_code\": null, \"error_message\": null, \"csv_rows\": 1200, \"csv_bytes\": 139839, \"download_url\": \"/api/exports/cc0b15e4c5a2/download\", \"metrics\": {\"snapshot_attempts\": 1, \"retries\": 0, \"batch_reads_issued\": 5, \"batch_reads_succeeded\": 5, \"conflict_cancellations\": 0, \"rows_exported\": 1200, \"bytes_written\": 139839, \"sources_attempted\": [\"replica\"]}, \"attempts\": [{\"number\": 1, \"source\": \"replica\", \""
+    },
+    {
+      "name": "E1 指标：1 快照 / 0 冲突 / 0 重试",
+      "ok": true,
+      "detail": "{\"snapshot_attempts\": 1, \"retries\": 0, \"batch_reads_issued\": 5, \"batch_reads_succeeded\": 5, \"conflict_cancellations\": 0, \"rows_exported\": 1200, \"bytes_written\": 139839, \"sources_attempted\": [\"replica\"]}"
+    },
+    {
+      "name": "E1 下载 200 且表头正确",
+      "ok": true,
+      "detail": "status=200 header=['id', 'service', 'level', 'message', 'created_at']"
+    },
+    {
+      "name": "E1 CSV 1200 行且 id 恰为 1..1200（单快照全量）",
+      "ok": true,
+      "detail": "rows=1200 head=[1, 2, 3] tail=[1198, 1199, 1200]"
+    },
+    {
+      "name": "E1 CSV 含特殊字符样例（逗号/引号被正确转义）",
+      "ok": true,
+      "detail": "csv 解析成功即说明引号/逗号转义正确"
+    },
+    {
+      "name": "E2 创建（暂停演示）返回 201",
+      "ok": true,
+      "detail": "status=201 {'id': 'a84374c6d039', 'name': 'e2-conflict-retry', 'status': 'running', 'table': 'deployment_logs', 'batch_size': 300, 'deadline_seconds': 180.0, 'deadline_wall_ts': 1796736540.2252185, 'source': 're"
+    },
+    {
+      "name": "E2 首批读完后进入 paused（快照事务仍持有）",
+      "ok": true,
+      "detail": "{\"snapshot_attempts\": 1, \"retries\": 0, \"batch_reads_issued\": 1, \"batch_reads_succeeded\": 1, \"conflict_cancellations\": 0, \"rows_exported\": 300, \"bytes_written\": 0, \"sources_attempted\": [\"replica\"]}"
+    },
+    {
+      "name": "演示步骤：主库更正 id=501 样例日志",
+      "ok": true,
+      "detail": "status=200 {\"ok\": true, \"id\": 501, \"updated\": 1, \"old_message\": \"部署日志样例 #501 服务节点 node-1 发布步骤 step-8\", \"new_message\": \"CORRECTED_MARKER_ROW_501_1796736360\", \"replay\": {\"caught_up\": true, \"primary_lsn\": \"0/C13F9B0\", \"replica_replay_lsn\": \"0/C13F9B0\", \"wal_diff_bytes\": 0}}"
+    },
+    {
+      "name": "演示步骤：主库删除 500 旧行并 VACUUM，备库回放追平",
+      "ok": true,
+      "detail": "status=200 {\"ok\": true, \"deleted\": 500, \"vacuum\": true, \"remaining_on_primary\": 700, \"retention_days\": 14.0, \"primary_lsn\": \"0/C14D3D0\", \"replay\": {\"caught_up\": true, \"primary_lsn\": \"0/C14D3D0\", \"replica_replay_lsn\": \"0/C14D420\", \"wal_diff_bytes\": -80}}"
+    },
+    {
+      "name": "E2 resume 放行",
+      "ok": true,
+      "detail": "status=200 {'id': 'a84374c6d039', 'name': 'e2-conflict-retry', 'status': 'paused', 'table': 'deployment_logs', 'batch_size': 300, 'deadline_seconds': 180.0, 'deadline_wall_ts': 1796736540.2252185, 'source': 'rep"
+    },
+    {
+      "name": "E2 冲突后另开快照重试并 completed",
+      "ok": true,
+      "detail": "rec={\"id\": \"a84374c6d039\", \"name\": \"e2-conflict-retry\", \"status\": \"completed\", \"table\": \"deployment_logs\", \"batch_size\": 300, \"deadline_seconds\": 180.0, \"deadline_wall_ts\": 1796736540.2252185, \"source\": \"replica\", \"allow_primary_fallback\": false, \"pause_after_first_batch\": true, \"created_at\": \"2026-12-08T13:26:00+00:00\", \"started_at\": \"2026-12-08T13:26:00+00:00\", \"finished_at\": \"2026-12-08T13:26:02+00:00\", \"error_code\": null, \"error_message\": null, \"csv_rows\": 700, \"csv_bytes\": 81863, \"download_url\": \"/api/exports/a84374c6d039/download\", \"metrics\": {\"snapshot_attempts\": 2, \"retries\": 1, \"batch_reads_issued\": 5, \"batch_reads_succeeded\": 4, \"conflict_cancellations\": 1, \"rows_exported\": 700, \"bytes_written\": 81863, \"sources_attempted\": [\"replica\"]}, \"attempts\": [{\"number\": 1, \"source\": \"replica\", \"role\": \"initial\", \"status\": \"failed\", \"started_at\": \"2026-12-08T13:26:00+00:00\", \"finished_at\": \"2026-12-08T13:26:02+00:00\", \"snapshot\": \"767:767:\", \"batches\": 1, \"rows\": 300, \"conflict\": true, "
+    },
+    {
+      "name": "E2 指标：恰好 1 次恢复冲突取消",
+      "ok": true,
+      "detail": "conflicts=1 attempt_conflict=1"
+    },
+    {
+      "name": "E2 冲突错误确为 replication conflict（消息命中）",
+      "ok": true,
+      "detail": "OperationalError: consuming input failed: terminating connection due to conflict with recovery\nDETAIL:  User query might have needed to see row versions that must be removed.\nHINT:  In a moment you should be able to reconnect to the database and repeat your command.\nserver closed the connection unexpectedly\n\tThis probably means the server terminated abnormally\n\tbefore or while processing the request."
+    },
+    {
+      "name": "E2 指标：2 个快照尝试 / 1 次重试 / 全程只用备库",
+      "ok": true,
+      "detail": "{\"snapshot_attempts\": 2, \"retries\": 1, \"batch_reads_issued\": 5, \"batch_reads_succeeded\": 4, \"conflict_cancellations\": 1, \"rows_exported\": 700, \"bytes_written\": 81863, \"sources_attempted\": [\"replica\"]}"
+    },
+    {
+      "name": "E2 第二次尝试角色为 replica-retry 且成功、带新快照 id",
+      "ok": true,
+      "detail": "[{\"number\": 1, \"source\": \"replica\", \"role\": \"initial\", \"status\": \"failed\", \"started_at\": \"2026-12-08T13:26:00+00:00\", \"finished_at\": \"2026-12-08T13:26:02+00:00\", \"snapshot\": \"767:767:\", \"batches\": 1, \"rows\": 300, \"conflict\": true, \"error_code\": \"recovery_conflict\", \"error_sqlstate\": null, \"error_message\": \"OperationalError: consuming input failed: terminating connection due to conflict with recovery\\nDETAIL:  User query might have needed to see row versions that must be removed.\\nHINT:  In a moment you should be able to reconnect to the database and repeat your command.\\nserver closed the connection unexpectedly\\n\\tThis probably means the server terminated abnormally\\n\\tbefore or while processing the request.\"}, {\"number\": 2, \"source\": \"replica\", \"role\": \"replica-retry\", \"status\": \"succeed"
+    },
+    {
+      "name": "E2 下载 200 且表头正确",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "E2 CSV 恰好 700 行且 id 集合 = 501..1200（整份来自清理后的同一个新快照，无首批残片拼接）",
+      "ok": true,
+      "detail": "rows=700 head=[501, 502, 503] tail=[1198, 1199, 1200]"
+    },
+    {
+      "name": "E2 CSV 含更正后的 id=501 内容（更正发生在新快照之前）",
+      "ok": true,
+      "detail": "marker_rows=[['501', 'deploy-4', 'INFO', 'CORRECTED_MARKER_ROW_501_1796736360', '2026-12-08 13:23:38.496436+00:00']]"
+    },
+    {
+      "name": "E2 CSV 不含任何已删除的旧行 id<=500",
+      "ok": true,
+      "detail": "min=501"
+    },
+    {
+      "name": "E5 超时剧本创建 201",
+      "ok": true,
+      "detail": "status=201 {'id': '0330c7193041', 'name': 'e5-timeout', 'status': 'running', 'table': 'deployment_logs', 'batch_size': 200, 'deadline_seconds': 6.0, 'deadline_wall_ts': 1796736369.1522186, 'source': 'replica', '"
+    },
+    {
+      "name": "E5 到期未完成 -> failed 且 error_code=deadline_exceeded",
+      "ok": true,
+      "detail": "elapsed≈5.6s rec={\"id\": \"0330c7193041\", \"name\": \"e5-timeout\", \"status\": \"failed\", \"table\": \"deployment_logs\", \"batch_size\": 200, \"deadline_seconds\": 6.0, \"deadline_wall_ts\": 1796736369.1522186, \"source\": \"replica\", \"allow_primary_fallback\": false, \"pause_after_first_batch\": true, \"created_at\": \"2026-12-08T13:26:03+00:00\", \"started_at\": \"2026-12-08T13:26:03+00:00\", \"finished_at\": \"2026-12-08T13:26:09+00:00\", \"error_code\": \"deadline_exceeded\", \"error_message\": \"首批读完后等待 /resume 超过总时限 6s\", \"csv_rows\": null, \"csv_bytes\": null, \"download_url\": null, \"metrics\": {\"snapshot_attempts\": 1, \"retries\": 0, \"batch_reads_issu"
+    },
+    {
+      "name": "E5 失败作业不开放下载（409/404）",
+      "ok": true,
+      "detail": "download status=409"
+    },
+    {
+      "name": "超时后此前 E1 成品仍可下载且字节不变",
+      "ok": true,
+      "detail": "status=200 hash_match=True"
+    },
+    {
+      "name": "超时后此前 E2 成品仍可下载且字节不变",
+      "ok": true,
+      "detail": "status=200 hash_match=True"
+    },
+    {
+      "name": "作业列表包含本轮 E1/E2/E5 三个作业",
+      "ok": true,
+      "detail": "count=3"
+    },
+    {
+      "name": "停止备库",
+      "ok": true,
+      "detail": "waiting for server to shut down.... done\nserver stopped\nreplica stopped"
+    },
+    {
+      "name": "E3（授权转主库）创建 201",
+      "ok": true,
+      "detail": "status=201 {'id': 'e11c15f67b11', 'name': 'e3-fallback-allowed', 'status': 'running', 'table': 'deployment_logs', 'batch_size': 500, 'deadline_seconds': 90.0, 'deadline_wall_ts': 1796736461.3154428, 'source': 'r"
+    },
+    {
+      "name": "E3 备库不可用且已授权 -> 经主库快照完成",
+      "ok": true,
+      "detail": "rec={\"id\": \"e11c15f67b11\", \"name\": \"e3-fallback-allowed\", \"status\": \"completed\", \"table\": \"deployment_logs\", \"batch_size\": 500, \"deadline_seconds\": 90.0, \"deadline_wall_ts\": 1796736461.3154428, \"source\": \"replica\", \"allow_primary_fallback\": true, \"pause_after_first_batch\": false, \"created_at\": \"2026-12-08T13:26:11+00:00\", \"started_at\": \"2026-12-08T13:26:11+00:00\", \"finished_at\": \"2026-12-08T13:26:11+00:00\", \"error_code\": null, \"error_message\": null, \"csv_rows\": 700, \"csv_bytes\": 81863, \"download_url\": \"/api/exports/e11c15f67b11/download\", \"metrics\": {\"snapshot_attempts\": 3, \"retries\": 2, \"batch_reads_issued\": 2, \"batch_reads_succeeded\": 2, \"conflict_cancellations\": 0, \"rows_exported\": 700, \"bytes_written\": 81863, \"sources_attempted\": [\"replica\", \"primary\"]}, \"attempts\": [{\"number\": 1, \"source\": \"replica\", \"role\": \"initial\", \"status\": \"failed\", \"started_at\": \"2026-12-08T13:26:11+00:00\", \"finished_at\": \"2026-12-08T13:26:11+00:00\", \"snapshot\": null, \"batches\": 0, \"rows\": 0, \"conflict\": fa"
+    },
+    {
+      "name": "E3 指标：发生重试且最终行数=700",
+      "ok": true,
+      "detail": "{\"snapshot_attempts\": 3, \"retries\": 2, \"batch_reads_issued\": 2, \"batch_reads_succeeded\": 2, \"conflict_cancellations\": 0, \"rows_exported\": 700, \"bytes_written\": 81863, \"sources_attempted\": [\"replica\", \"primary\"]}"
+    },
+    {
+      "name": "E3 主库兜底 CSV 700 行且含更正标记",
+      "ok": true,
+      "detail": "status=200 rows=700"
+    },
+    {
+      "name": "E4（未授权）创建 201",
+      "ok": true,
+      "detail": "status=201"
+    },
+    {
+      "name": "E4 备库失败且未授权 -> failed(replica_failed_primary_not_allowed)，全程未读主库",
+      "ok": true,
+      "detail": "rec={\"id\": \"3e3aca33be06\", \"name\": \"e4-fallback-denied\", \"status\": \"failed\", \"table\": \"deployment_logs\", \"batch_size\": 500, \"deadline_seconds\": 60.0, \"deadline_wall_ts\": 1796736431.7354093, \"source\": \"replica\", \"allow_primary_fallback\": false, \"pause_after_first_batch\": false, \"created_at\": \"2026-12-08T13:26:11+00:00\", \"started_at\": \"2026-12-08T13:26:11+00:00\", \"finished_at\": \"2026-12-08T13:26:11+00:00\", \"error_code\": \"replica_failed_primary_not_allowed\", \"error_message\": \"备库快照重试仍失败：OperationalError: connection failed: connection to server at \\\"127.0.0.1\\\", port 55443 failed: Connection refused\\n\\tIs the server running on that host and accepting TCP/IP connections?；调用方未授予转主库许可（allow_primary_fallback=false），按策略不接触主库读，导出中止。\", \"csv_rows\": null, \"csv_bytes\": null, \"download_url\": null, \"metrics\": "
+    },
+    {
+      "name": "E4 失败不开放下载",
+      "ok": true,
+      "detail": "status=409"
+    },
+    {
+      "name": "重启备库",
+      "ok": true,
+      "detail": "waiting for server to start.... done\nserver started\nreplica started"
+    },
+    {
+      "name": "备库重启后恢复 streaming 复制",
+      "ok": true,
+      "detail": "{\"primary\": {\"dsn_host\": \"127.0.0.1:55442/deployment\", \"is_in_recovery\": false, \"current_wal_lsn\": \"0/C14D420\", \"version\": \"PostgreSQL 16.16 on x86_64-conda-linux-gnu\", \"max_slot_wal_keep_size_raw\": \"16MB\", \"max_slot_wal_keep_size_mb\": 16, \"wal_keep_size_raw\": \"16MB\", \"wal_keep_size_mb\": 16}, \"replica\": {\"dsn_host\": \"127.0.0.1:55443/deployment\", \"is_in_recovery\": true, \"last_replay_lsn\": \"0/C14D42"
+    },
+    {
+      "name": "最终作业列表包含本轮全部 5 个作业（E1/E2/E5/E3/E4）",
+      "ok": true,
+      "detail": "count=5"
+    }
+  ],
+  "jobs": {
+    "e1-baseline": {
+      "id": "cc0b15e4c5a2",
+      "name": "e1-baseline",
+      "status": "completed",
+      "table": "deployment_logs",
+      "batch_size": 300,
+      "deadline_seconds": 60.0,
+      "deadline_wall_ts": 1796736419.8052285,
+      "source": "replica",
+      "allow_primary_fallback": false,
+      "pause_after_first_batch": false,
+      "created_at": "2026-12-08T13:25:59+00:00",
+      "started_at": "2026-12-08T13:25:59+00:00",
+      "finished_at": "2026-12-08T13:25:59+00:00",
+      "error_code": null,
+      "error_message": null,
+      "csv_rows": 1200,
+      "csv_bytes": 139839,
+      "download_url": "/api/exports/cc0b15e4c5a2/download",
+      "metrics": {
+        "snapshot_attempts": 1,
+        "retries": 0,
+        "batch_reads_issued": 5,
+        "batch_reads_succeeded": 5,
+        "conflict_cancellations": 0,
+        "rows_exported": 1200,
+        "bytes_written": 139839,
+        "sources_attempted": [
+          "replica"
+        ]
+      },
+      "attempts": [
+        {
+          "number": 1,
+          "source": "replica",
+          "role": "initial",
+          "status": "succeeded",
+          "started_at": "2026-12-08T13:25:59+00:00",
+          "finished_at": "2026-12-08T13:25:59+00:00",
+          "snapshot": "767:767:",
+          "batches": 4,
+          "rows": 1200,
+          "conflict": false,
+          "error_code": null,
+          "error_sqlstate": null,
+          "error_message": null
+        }
+      ]
+    },
+    "e2-conflict-retry": {
+      "id": "a84374c6d039",
+      "name": "e2-conflict-retry",
+      "status": "completed",
+      "table": "deployment_logs",
+      "batch_size": 300,
+      "deadline_seconds": 180.0,
+      "deadline_wall_ts": 1796736540.2252185,
+      "source": "replica",
+      "allow_primary_fallback": false,
+      "pause_after_first_batch": true,
+      "created_at": "2026-12-08T13:26:00+00:00",
+      "started_at": "2026-12-08T13:26:00+00:00",
+      "finished_at": "2026-12-08T13:26:02+00:00",
+      "error_code": null,
+      "error_message": null,
+      "csv_rows": 700,
+      "csv_bytes": 81863,
+      "download_url": "/api/exports/a84374c6d039/download",
+      "metrics": {
+        "snapshot_attempts": 2,
+        "retries": 1,
+        "batch_reads_issued": 5,
+        "batch_reads_succeeded": 4,
+        "conflict_cancellations": 1,
+        "rows_exported": 700,
+        "bytes_written": 81863,
+        "sources_attempted": [
+          "replica"
+        ]
+      },
+      "attempts": [
+        {
+          "number": 1,
+          "source": "replica",
+          "role": "initial",
+          "status": "failed",
+          "started_at": "2026-12-08T13:26:00+00:00",
+          "finished_at": "2026-12-08T13:26:02+00:00",
+          "snapshot": "767:767:",
+          "batches": 1,
+          "rows": 300,
+          "conflict": true,
+          "error_code": "recovery_conflict",
+          "error_sqlstate": null,
+          "error_message": "OperationalError: consuming input failed: terminating connection due to conflict with recovery\nDETAIL:  User query might have needed to see row versions that must be removed.\nHINT:  In a moment you should be able to reconnect to the database and repeat your command.\nserver closed the connection unexpectedly\n\tThis probably means the server terminated abnormally\n\tbefore or while processing the request."
+        },
+        {
+          "number": 2,
+          "source": "replica",
+          "role": "replica-retry",
+          "status": "succeeded",
+          "started_at": "2026-12-08T13:26:02+00:00",
+          "finished_at": "2026-12-08T13:26:02+00:00",
+          "snapshot": "770:770:",
+          "batches": 3,
+          "rows": 700,
+          "conflict": false,
+          "error_code": null,
+          "error_sqlstate": null,
+          "error_message": null
+        }
+      ]
+    },
+    "e5-timeout": {
+      "id": "0330c7193041",
+      "name": "e5-timeout",
+      "status": "failed",
+      "table": "deployment_logs",
+      "batch_size": 200,
+      "deadline_seconds": 6.0,
+      "deadline_wall_ts": 1796736369.1522186,
+      "source": "replica",
+      "allow_primary_fallback": false,
+      "pause_after_first_batch": true,
+      "created_at": "2026-12-08T13:26:03+00:00",
+      "started_at": "2026-12-08T13:26:03+00:00",
+      "finished_at": "2026-12-08T13:26:09+00:00",
+      "error_code": "deadline_exceeded",
+      "error_message": "首批读完后等待 /resume 超过总时限 6s",
+      "csv_rows": null,
+      "csv_bytes": null,
+      "download_url": null,
+      "metrics": {
+        "snapshot_attempts": 1,
+        "retries": 0,
+        "batch_reads_issued": 1,
+        "batch_reads_succeeded": 1,
+        "conflict_cancellations": 0,
+        "rows_exported": 200,
+        "bytes_written": 0,
+        "sources_attempted": [
+          "replica"
+        ]
+      },
+      "attempts": [
+        {
+          "number": 1,
+          "source": "replica",
+          "role": "initial",
+          "status": "failed",
+          "started_at": "2026-12-08T13:26:03+00:00",
+          "finished_at": "2026-12-08T13:26:09+00:00",
+          "snapshot": "770:770:",
+          "batches": 1,
+          "rows": 200,
+          "conflict": false,
+          "error_code": "deadline_exceeded",
+          "error_sqlstate": null,
+          "error_message": "首批读完后等待 /resume 超过总时限 6s"
+        }
+      ]
+    },
+    "e3-fallback-allowed": {
+      "id": "e11c15f67b11",
+      "name": "e3-fallback-allowed",
+      "status": "completed",
+      "table": "deployment_logs",
+      "batch_size": 500,
+      "deadline_seconds": 90.0,
+      "deadline_wall_ts": 1796736461.3154428,
+      "source": "replica",
+      "allow_primary_fallback": true,
+      "pause_after_first_batch": false,
+      "created_at": "2026-12-08T13:26:11+00:00",
+      "started_at": "2026-12-08T13:26:11+00:00",
+      "finished_at": "2026-12-08T13:26:11+00:00",
+      "error_code": null,
+      "error_message": null,
+      "csv_rows": 700,
+      "csv_bytes": 81863,
+      "download_url": "/api/exports/e11c15f67b11/download",
+      "metrics": {
+        "snapshot_attempts": 3,
+        "retries": 2,
+        "batch_reads_issued": 2,
+        "batch_reads_succeeded": 2,
+        "conflict_cancellations": 0,
+        "rows_exported": 700,
+        "bytes_written": 81863,
+        "sources_attempted": [
+          "replica",
+          "primary"
+        ]
+      },
+      "attempts": [
+        {
+          "number": 1,
+          "source": "replica",
+          "role": "initial",
+          "status": "failed",
+          "started_at": "2026-12-08T13:26:11+00:00",
+          "finished_at": "2026-12-08T13:26:11+00:00",
+          "snapshot": null,
+          "batches": 0,
+          "rows": 0,
+          "conflict": false,
+          "error_code": "OperationalError",
+          "error_sqlstate": null,
+          "error_message": "OperationalError: connection failed: connection to server at \"127.0.0.1\", port 55443 failed: Connection refused\n\tIs the server running on that host and accepting TCP/IP connections?"
+        },
+        {
+          "number": 2,
+          "source": "replica",
+          "role": "replica-retry",
+          "status": "failed",
+          "started_at": "2026-12-08T13:26:11+00:00",
+          "finished_at": "2026-12-08T13:26:11+00:00",
+          "snapshot": null,
+          "batches": 0,
+          "rows": 0,
+          "conflict": false,
+          "error_code": "OperationalError",
+          "error_sqlstate": null,
+          "error_message": "OperationalError: connection failed: connection to server at \"127.0.0.1\", port 55443 failed: Connection refused\n\tIs the server running on that host and accepting TCP/IP connections?"
+        },
+        {
+          "number": 3,
+          "source": "primary",
+          "role": "primary-fallback",
+          "status": "succeeded",
+          "started_at": "2026-12-08T13:26:11+00:00",
+          "finished_at": "2026-12-08T13:26:11+00:00",
+          "snapshot": "770:770:",
+          "batches": 2,
+          "rows": 700,
+          "conflict": false,
+          "error_code": null,
+          "error_sqlstate": null,
+          "error_message": null
+        }
+      ]
+    },
+    "e4-fallback-denied": {
+      "id": "3e3aca33be06",
+      "name": "e4-fallback-denied",
+      "status": "failed",
+      "table": "deployment_logs",
+      "batch_size": 500,
+      "deadline_seconds": 60.0,
+      "deadline_wall_ts": 1796736431.7354093,
+      "source": "replica",
+      "allow_primary_fallback": false,
+      "pause_after_first_batch": false,
+      "created_at": "2026-12-08T13:26:11+00:00",
+      "started_at": "2026-12-08T13:26:11+00:00",
+      "finished_at": "2026-12-08T13:26:11+00:00",
+      "error_code": "replica_failed_primary_not_allowed",
+      "error_message": "备库快照重试仍失败：OperationalError: connection failed: connection to server at \"127.0.0.1\", port 55443 failed: Connection refused\n\tIs the server running on that host and accepting TCP/IP connections?；调用方未授予转主库许可（allow_primary_fallback=false），按策略不接触主库读，导出中止。",
+      "csv_rows": null,
+      "csv_bytes": null,
+      "download_url": null,
+      "metrics": {
+        "snapshot_attempts": 2,
+        "retries": 1,
+        "batch_reads_issued": 0,
+        "batch_reads_succeeded": 0,
+        "conflict_cancellations": 0,
+        "rows_exported": 0,
+        "bytes_written": 0,
+        "sources_attempted": [
+          "replica"
+        ]
+      },
+      "attempts": [
+        {
+          "number": 1,
+          "source": "replica",
+          "role": "initial",
+          "status": "failed",
+          "started_at": "2026-12-08T13:26:11+00:00",
+          "finished_at": "2026-12-08T13:26:11+00:00",
+          "snapshot": null,
+          "batches": 0,
+          "rows": 0,
+          "conflict": false,
+          "error_code": "OperationalError",
+          "error_sqlstate": null,
+          "error_message": "OperationalError: connection failed: connection to server at \"127.0.0.1\", port 55443 failed: Connection refused\n\tIs the server running on that host and accepting TCP/IP connections?"
+        },
+        {
+          "number": 2,
+          "source": "replica",
+          "role": "replica-retry",
+          "status": "failed",
+          "started_at": "2026-12-08T13:26:11+00:00",
+          "finished_at": "2026-12-08T13:26:11+00:00",
+          "snapshot": null,
+          "batches": 0,
+          "rows": 0,
+          "conflict": false,
+          "error_code": "OperationalError",
+          "error_sqlstate": null,
+          "error_message": "OperationalError: connection failed: connection to server at \"127.0.0.1\", port 55443 failed: Connection refused\n\tIs the server running on that host and accepting TCP/IP connections?"
+        }
+      ]
+    }
+  },
+  "fallback_section": {
+    "ran": true,
+    "e3": "completed",
+    "e4": "replica_failed_primary_not_allowed",
+    "replica_restored": true
+  },
+  "artifacts_dir": "/tmp/dle-e2e-artifacts"
+}

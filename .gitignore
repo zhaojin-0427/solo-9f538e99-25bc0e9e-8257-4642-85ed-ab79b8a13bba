@@ -9,3 +9,10 @@ data/
 
 # 本地原生 PG 栈（位于 $HOME/pgdemo，这里仅防止误放仓库内）
 .runtime-pg/
+
+# 恢复命令在仓库内留下的重建标记/状态（默认 STATE_DIR，演练时通常指向 /tmp）
+.recovery-state/
+
+# 演练运行目录与临时产物
+/tmp/
+*.drill-tmp

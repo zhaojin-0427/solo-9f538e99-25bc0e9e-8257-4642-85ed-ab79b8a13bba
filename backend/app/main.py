@@ -13,6 +13,7 @@ from . import config
 from .demo import router as demo_router
 from .db import connect
 from .exports_router import router as exports_router
+from .recovery_router import router as recovery_router
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger("dle-api")
@@ -60,23 +61,32 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="部署日志 CSV 导出 · 主备复制冲突重试演示",
-    version="1.0.0",
+    title="部署日志导出 · 主备复制冲突重试 · 复制槽 WAL 上限与备库重建演练",
+    version="1.1.0",
     description=(
-        "值班员从 PostgreSQL 备库导出部署日志 CSV。主库清理旧行 + VACUUM 时，"
-        "备库中跨越清理点的快照读会被恢复冲突取消（SQLSTATE 40001 / "
-        "`canceling statement due to conflict with recovery`）。\n\n"
-        "**演示流程（/docs）**：\n"
+        "值班员从 PostgreSQL 备库导出部署日志 CSV，并运维一主一备物理复制栈。\n\n"
+        "**A. 复制冲突重试（原有剧本）**：\n"
         "1. `POST /api/demo/seed` 造 1200 条样例（含 500 条超期旧行）；\n"
         "2. `POST /api/exports`，勾选 `pause_after_first_batch=true`，"
         "`deadline_seconds` 给足（如 180），`allow_primary_fallback=false`；\n"
-        "3. 轮询 `GET /api/exports/{id}` 到 `paused`（首批 300 行已写入临时文件，快照事务仍开着）；\n"
-        "4. 依次调用 `POST /api/demo/correct`（更正样例）与 `POST /api/demo/cleanup`"
-        "（主库删除 14 天前旧行并 VACUUM，端点会等备库回放追平）；\n"
-        "5. 调用 `POST /api/exports/{id}/resume` 放行；第二批读即被复制冲突取消，"
-        "worker 在总时限内另开备库快照重试并完整导出；\n"
-        "6. `GET /api/exports/{id}/download` 下载；状态里的 `metrics` 报告"
-        "读库批次数、冲突次数、重试次数与各次快照。\n\n"
+        "3. 轮询 `GET /api/exports/{id}` 到 `paused`；\n"
+        "4. 依次调用 `POST /api/demo/correct` 与 `POST /api/demo/cleanup`；\n"
+        "5. `POST /api/exports/{id}/resume` 放行，冲突后自动另开备库快照重试；\n"
+        "6. `GET /api/exports/{id}/download` 下载单快照完整 CSV。\n\n"
+        "**B. 离线复制槽 WAL 上限与备库重建（本轮新增）**：\n"
+        "- 主库 `max_slot_wal_keep_size` 可由环境变量 `MAX_SLOT_WAL_KEEP_SIZE_MB` 配置，"
+        "超上限后**检查点**把离线槽置为失效（PG16：`pg_replication_slots.wal_status='lost'`）"
+        "并回收 WAL；\n"
+        "- `GET /api/demo/topology` 在**备库离线时仍返回 200**，主库 `replication_slots` "
+        "含槽状态与裁决；`GET /api/recovery/slot` 给出三态裁决："
+        "`resume_existing_volume`（短停原卷续传）/ `rebuild_required`（槽失效，跑重建命令）/ "
+        "`unknown`（查不到 → 待核实，保留原卷）；\n"
+        "- `POST /api/recovery/rounds` 记录本轮恢复起始主库 LSN；轮询 "
+        "`GET /api/recovery/rounds/{id}`，备库回放追平该 LSN 后才 `status=ready`；\n"
+        "- 宿主机恢复命令 `scripts/recovery/rebuild-replica.sh`（Docker Compose / 原生 PG 均可）"
+        "执行确认→重建，中途被强停后**重跑同一命令**即可恢复；\n"
+        "- 一键演练：`scripts/drill/slot-wal-drill.sh`（Compose）或 "
+        "`RUNTIME=local scripts/drill/slot-wal-drill.sh`（无 Docker 沙箱）。\n\n"
         "超时演示：把 `deadline_seconds` 设为 5 并在 paused 后不 resume，作业到期 failed，"
         "此前完成的 CSV 仍可下载。"
     ),
@@ -85,6 +95,7 @@ app = FastAPI(
 
 app.include_router(exports_router)
 app.include_router(demo_router)
+app.include_router(recovery_router)
 
 
 @app.get("/", include_in_schema=False)
@@ -94,4 +105,4 @@ def root() -> RedirectResponse:
 
 @app.get("/health", tags=["meta"], summary="健康检查")
 def health() -> dict:
-    return {"status": "ok", "service": "dle-export-api", "version": "1.0.0"}
+    return {"status": "ok", "service": "dle-export-api", "version": "1.1.0"}

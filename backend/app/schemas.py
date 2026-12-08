@@ -100,3 +100,74 @@ class DemoCleanupRequest(BaseModel):
 class ActionResult(BaseModel):
     ok: bool = True
     detail: dict = Field(default_factory=dict)
+
+
+# ---------- 复制槽 WAL 保留上限 / 备库重建恢复轮次 ----------
+
+SlotVerdict = Literal[
+    "resume_existing_volume",   # 槽仍有效、所需 WAL 仍在：原卷启动备库即可续传
+    "rebuild_required",         # 槽已失效（wal_status=lost / invalidated=wal_removed）或槽缺失：需重建备库
+    "unknown",                  # 主库/槽状态查不到：值班员待核实，禁止销毁原卷
+]
+
+
+class ReplicationSlotInfo(BaseModel):
+    """主库 pg_replication_slots 中目标槽的状态（PG16 无 invalidated 列，
+    失效信号为 wal_status='lost'；PG17+ 的 invalidated 列若存在也一并读取）。"""
+
+    slot_name: str
+    slot_type: str | None = None
+    active: bool = False
+    active_pid: int | None = None
+    restart_lsn: str | None = None
+    confirmed_flush_lsn: str | None = None
+    wal_status: str | None = Field(default=None, description="reserved / extended / unreserved / lost")
+    safe_wal_size: int | None = None
+    invalidated: str | None = Field(default=None, description="PG17+：wal_removed 等；PG16 恒为 None")
+    restart_lsn_behind_bytes: int | None = Field(default=None, description="主库当前 LSN 距槽 restart_lsn 的字节数")
+    cap_bytes: int | None = Field(default=None, description="max_slot_wal_keep_size 换算的字节上限（-1 为不限）")
+    verdict: SlotVerdict
+    verdict_reason: str = ""
+    operator_action: str = ""
+
+
+class SlotStatusResponse(BaseModel):
+    """GET /api/recovery/slot：备库离线时也返回 200，主库槽状态始终可查；
+    主库都查不到时 verdict=unknown，明确提示“待核实”。"""
+
+    checked_at: str
+    slot_name: str
+    verdict: SlotVerdict
+    verdict_reason: str = ""
+    operator_action: str = ""
+    primary: dict | None = None
+    slot: ReplicationSlotInfo | None = None
+    replica: dict | None = None
+    primary_error: str | None = None
+    replica_error: str | None = None
+
+
+class RecoveryRoundCreate(BaseModel):
+    reason: Literal["short_stop_resume", "slot_wal_exceeded_rebuild", "manual"] = Field(
+        default="manual", description="本轮恢复的起因：短停续传 / 超限槽失效后重建 / 人工发起"
+    )
+    note: str | None = Field(default=None, max_length=1000)
+
+
+class RecoveryRound(BaseModel):
+    """一轮恢复：创建时记录主库 LSN 作为就绪水位；备库回放 LSN 追平该 LSN 后才 ready。"""
+
+    id: str
+    reason: str
+    note: str | None = None
+    created_at: str
+    primary_start_lsn: str = Field(description="本轮恢复开始时在主库记录的 pg_current_wal_lsn()")
+    slot_name: str
+    status: Literal["in_progress", "ready", "replica_offline", "unknown"] = "in_progress"
+    primary_current_lsn: str | None = None
+    replica_replay_lsn: str | None = None
+    replay_diff_bytes: int | None = Field(default=None, description="pg_wal_lsn_diff(start_lsn, replay_lsn)，<=0 即追平")
+    replay_caught_up: bool = False
+    slot_verdict: SlotVerdict | None = None
+    replica_error: str | None = None
+    ready_at: str | None = None

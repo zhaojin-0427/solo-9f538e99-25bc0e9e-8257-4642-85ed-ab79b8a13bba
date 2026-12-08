@@ -65,8 +65,10 @@ SQL
 echo "==> [4/5] pg_basebackup 初始化备库（如需要）"
 if [ ! -s "$REPLICA_DATA/PG_VERSION" ]; then
   mkdir -p "$REPLICA_DATA"
+  chmod 700 "$REPLICA_DATA"
   "$PG_BIN/pg_basebackup" -h 127.0.0.1 -p "$PRIMARY_PORT" -U replicator \
     -D "$REPLICA_DATA" -Fp -Xs -P -R
+  chmod 700 "$REPLICA_DATA"
   cat >> "$REPLICA_DATA/postgresql.auto.conf" <<EOF
 primary_conninfo = 'host=127.0.0.1 port=$PRIMARY_PORT user=replicator application_name=dle-replica'
 primary_slot_name = 'replica_slot'
