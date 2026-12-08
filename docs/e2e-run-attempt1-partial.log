@@ -1,0 +1,50 @@
+== e2e against http://127.0.0.1:8000; replica control: script:/workspace/scripts/local/replica-ctl.sh ==
+[PASS] health 200 -- status=200
+[PASS] 拓扑：主库可写 / 备库 recovery / 至少一个 streaming 复制连接 -- {"primary": {"dsn_host": "127.0.0.1:55432/deployment", "is_in_recovery": false, "current_wal_lsn": "0/3088690", "version": "PostgreSQL 16.16 on x86_64-conda-linux-gnu"}, "replica": {"dsn_host": "127.0.0.1:55433/deployment", "is_in_recovery": true, "last_replay_lsn": "0/3088690", "last_xact_replay_timestamp": "2026-12-07T22:57:46.176714+00:00"}, "replication": [{"application_name": "dle-replica", "client_addr": "127.0.0.1/32", "state": "streaming", "sync_state": "async", "sent_lsn": "0/3088690", "write_lsn": "0/3088690", "flush_lsn": "0/3088690", "replay_lsn": "0/3088690"}]}
+[FAIL] seed 1200 行（500 旧行）并等备库回放 -- status=500 seed={"_raw": "Internal Server Error"}
+[PASS] E1 创建返回 201 -- status=201 body={'id': '6892cfbb7692', 'name': 'e1-baseline', 'status': 'running', 'table': 'deployment_logs', 'batch_size': 300, 'deadline_seconds': 60.0, 'deadline_wall_ts': 1796684561.6870537, 'source': 'replica', 'allow_primary_fallback': False, 'pause_after_first_batch': False, 'created_at': '2026-12-07T23:01:
+[PASS] E1 基线导出 completed -- rec={"id": "6892cfbb7692", "name": "e1-baseline", "status": "completed", "table": "deployment_logs", "batch_size": 300, "deadline_seconds": 60.0, "deadline_wall_ts": 1796684561.6870537, "source": "replica", "allow_primary_fallback": false, "pause_after_first_batch": false, "created_at": "2026-12-07T23:01:41+00:00", "started_at": "2026-12-07T23:01:41+00:00", "finished_at": "2026-12-07T23:01:41+00:00", "error_code": null, "error_message": null, "csv_rows": 500, "csv_bytes": 28538, "download_url": "/api/exports/6892cfbb7692/download", "metrics": {"snapshot_attempts": 1, "retries": 0, "batch_reads_issued": 2, "batch_reads_succeeded": 2, "conflict_cancellations": 0, "rows_exported": 500, "bytes_written": 28538, "sources_attempted": ["replica"]}, "attempts": [{"number": 1, "source": "replica", "role
+[PASS] E1 指标：1 快照 / 0 冲突 / 0 重试 -- {"snapshot_attempts": 1, "retries": 0, "batch_reads_issued": 2, "batch_reads_succeeded": 2, "conflict_cancellations": 0, "rows_exported": 500, "bytes_written": 28538, "sources_attempted": ["replica"]}
+[PASS] E1 下载 200 且表头正确 -- status=200 header=['id', 'service', 'level', 'message', 'created_at']
+[FAIL] E1 CSV 1200 行且 id 恰为 1..1200（单快照全量） -- rows=500 head=[501, 502, 503] tail=[998, 999, 1000]
+[FAIL] E1 CSV 含特殊字符样例（逗号/引号被正确转义） -- csv 解析成功即说明引号/逗号转义正确
+[PASS] E2 创建（暂停演示）返回 201 -- status=201 {'id': '24b108d2c1d5', 'name': 'e2-conflict-retry', 'status': 'running', 'table': 'deployment_logs', 'batch_size': 300, 'deadline_seconds': 180.0, 'deadline_wall_ts': 1796684682.1154473, 'source': 're
+[PASS] E2 首批读完后进入 paused（快照事务仍持有） -- {"snapshot_attempts": 1, "retries": 0, "batch_reads_issued": 1, "batch_reads_succeeded": 1, "conflict_cancellations": 0, "rows_exported": 300, "bytes_written": 0, "sources_attempted": ["replica"]}
+[PASS] 演示步骤：主库更正 id=501 样例日志 -- status=200 {"ok": true, "id": 501, "updated": 1, "old_message": "probe #501", "new_message": "CORRECTED_MARKER_ROW_501_1796684502", "replay": {"caught_up": true, "primary_lsn": "0/3091A78", "replica_replay_lsn": "0/3091A78", "wal_diff_bytes": 0}}
+[FAIL] 演示步骤：主库删除 500 旧行并 VACUUM，备库回放追平 -- status=200 {"ok": true, "deleted": 0, "vacuum": true, "remaining_on_primary": 500, "retention_days": 14.0, "primary_lsn": "0/3094C70", "replay": {"caught_up": true, "primary_lsn": "0/3094C70", "replica_replay_lsn": "0/3094C70", "wal_diff_bytes": 0}}
+[PASS] E2 resume 放行 -- status=200 {'id': '24b108d2c1d5', 'name': 'e2-conflict-retry', 'status': 'paused', 'table': 'deployment_logs', 'batch_size': 300, 'deadline_seconds': 180.0, 'deadline_wall_ts': 1796684682.1154473, 'source': 'rep
+[PASS] E2 冲突后另开快照重试并 completed -- rec={"id": "24b108d2c1d5", "name": "e2-conflict-retry", "status": "completed", "table": "deployment_logs", "batch_size": 300, "deadline_seconds": 180.0, "deadline_wall_ts": 1796684682.1154473, "source": "replica", "allow_primary_fallback": false, "pause_after_first_batch": true, "created_at": "2026-12-07T23:01:42+00:00", "started_at": "2026-12-07T23:01:42+00:00", "finished_at": "2026-12-07T23:01:44+00:00", "error_code": null, "error_message": null, "csv_rows": 500, "csv_bytes": 28563, "download_url": "/api/exports/24b108d2c1d5/download", "metrics": {"snapshot_attempts": 2, "retries": 1, "batch_reads_issued": 4, "batch_reads_succeeded": 3, "conflict_cancellations": 1, "rows_exported": 500, "bytes_written": 28563, "sources_attempted": ["replica"]}, "attempts": [{"number": 1, "source": "replica", "role": "initial", "status": "failed", "started_at": "2026-12-07T23:01:42+00:00", "finished_at": "2026-12-07T23:01:44+00:00", "snapshot": "749:749:", "batches": 1, "rows": 300, "conflict": true, "error_code": "recovery_conflict", "error_sqlstate": null, "error_message": "OperationalError: consuming input failed: terminating connection due to conflict with recovery\nDETAIL:  User query might have 
+[PASS] E2 指标：恰好 1 次恢复冲突取消 -- conflicts=1 attempt_conflict=1
+[PASS] E2 冲突错误确为 replication conflict（消息命中） -- OperationalError: consuming input failed: terminating connection due to conflict with recovery
+DETAIL:  User query might have needed to see row versions that must be removed.
+HINT:  In a moment you should be able to reconnect to the database and repeat your command.
+server closed the connection unexpectedly
+	This probably means the server terminated abnormally
+	before or while processing the request.
+[PASS] E2 指标：2 个快照尝试 / 1 次重试 / 全程只用备库 -- {"snapshot_attempts": 2, "retries": 1, "batch_reads_issued": 4, "batch_reads_succeeded": 3, "conflict_cancellations": 1, "rows_exported": 500, "bytes_written": 28563, "sources_attempted": ["replica"]}
+[PASS] E2 第二次尝试角色为 replica-retry 且成功、带新快照 id -- [{"number": 1, "source": "replica", "role": "initial", "status": "failed", "started_at": "2026-12-07T23:01:42+00:00", "finished_at": "2026-12-07T23:01:44+00:00", "snapshot": "749:749:", "batches": 1, "rows": 300, "conflict": true, "error_code": "recovery_conflict", "error_sqlstate": null, "error_message": "OperationalError: consuming input failed: terminating connection due to conflict with recovery\nDETAIL:  User query might have needed to see row versions that must be removed.\nHINT:  In a moment you should be able to reconnect to the database and repeat your command.\nserver closed the connection unexpectedly\n\tThis probably means the server terminated abnormally\n\tbefore or while processing the request."}, {"number": 2, "source": "replica", "role": "replica-retry", "status": "succeed
+[info] 实际冲突报错原文: OperationalError: consuming input failed: terminating connection due to conflict with recovery
+DETAIL:  User query might have needed to see row versions that must be removed.
+HINT:  In a moment you should be able to reconnect to the database and repeat your command.
+server closed the connection unexpectedly
+	This probably means the server terminated abnormally
+	before or while processing the reque
+[info] E2 读库批次数 issued=4 succeeded=3 rows=500 bytes=28563
+[PASS] E2 下载 200 且表头正确 -- status=200
+[FAIL] E2 CSV 恰好 700 行且 id 集合 = 501..1200（整份来自清理后的同一个新快照，无首批残片拼接） -- rows=500 head=[501, 502, 503] tail=[998, 999, 1000]
+[PASS] E2 CSV 含更正后的 id=501 内容（更正发生在新快照之前） -- marker_rows=[['501', 'svc', 'INFO', 'CORRECTED_MARKER_ROW_501_1796684502', '2026-12-07 22:57:04.145419+00:00']]
+[PASS] E2 CSV 不含任何已删除的旧行 id<=500 -- min=501
+[PASS] E5 超时剧本创建 201 -- status=201 {'id': 'a9b2b49742aa', 'name': 'e5-timeout', 'status': 'running', 'table': 'deployment_logs', 'batch_size': 200, 'deadline_seconds': 6.0, 'deadline_wall_ts': 1796684511.2440295, 'source': 'replica', '
+[PASS] E5 到期未完成 -> failed 且 error_code=deadline_exceeded -- elapsed≈5.6s rec={"id": "a9b2b49742aa", "name": "e5-timeout", "status": "failed", "table": "deployment_logs", "batch_size": 200, "deadline_seconds": 6.0, "deadline_wall_ts": 1796684511.2440295, "source": "replica", "allow_primary_fallback": false, "pause_after_first_batch": true, "created_at": "2026-12-07T23:01:45+00:00", "started_at": "2026-12-07T23:01:45+00:00", "finished_at": "2026-12-07T23:01:51+00:00", "error_code": "deadline_exceeded", "error_message": "首批读完后等待 /resume 超过总时限 6s", "csv_rows": null, "csv_bytes": null, "download_url": null, "metrics": {"snapshot_attempts": 1, "retries": 0, "batch_reads_issu
+[PASS] E5 失败作业不开放下载（409/404） -- download status=409
+Traceback (most recent call last):
+  File "/workspace/scripts/demo_e2e.py", line 397, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/workspace/scripts/demo_e2e.py", line 299, in main
+    st == 200 and sha256(e1_again) == e1_hash, f"status={st} hash_match={sha256(e1_again) == e1_hash}")
+                  ^^^^^^^^^^^^^^^^
+  File "/workspace/scripts/demo_e2e.py", line 110, in sha256
+    return hashlib.sha256(b).hexdigest()
+           ^^^^^^^^^^^^^^^^^
+TypeError: object supporting the buffer API required

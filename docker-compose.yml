@@ -1,0 +1,124 @@
+# 部署日志 CSV 导出：FastAPI + PostgreSQL 一主一备物理复制 + 复制冲突重试演示
+# 启动：docker compose up -d --build
+# 文档：http://localhost:8000/docs  （Swagger UI）
+
+name: dle-deploy-log-export
+
+services:
+  postgres-primary:
+    image: postgres:16-bookworm
+    container_name: dle-primary
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-app-pass}
+      POSTGRES_DB: ${POSTGRES_DB:-deployment}
+      REPLICATOR_USER: ${REPLICATOR_USER:-replicator}
+      REPLICATOR_PASSWORD: ${REPLICATOR_PASSWORD:-repl-pass}
+    command:
+      - postgres
+      - -c
+      - wal_level=replica
+      - -c
+      - max_wal_senders=10
+      - -c
+      - max_replication_slots=10
+      # 备库被停掉做“转主库权限”测试时，靠复制槽 + 足够 WAL 保留保证重启后能追上
+      - -c
+      - wal_keep_size=256MB
+      - -c
+      - hot_standby=on
+      # 演示默认关闭 feedback：主库 VACUUM 清理旧行时，备库快照查询会收到恢复冲突
+      - -c
+      - hot_standby_feedback=off
+      # 冲突后最多等待 2s 即取消备库查询，保证演示节奏
+      - -c
+      - max_standby_streaming_delay=2s
+      - -c
+      - log_min_messages=warning
+    ports:
+      - "${PRIMARY_HOST_PORT:-54321}:5432"
+    volumes:
+      - pg-primary-data:/var/lib/postgresql/data
+      - ./docker/postgres/01-primary-init.sh:/docker-entrypoint-initdb.d/01-primary-init.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-app} -d ${POSTGRES_DB:-deployment}"]
+      interval: 2s
+      timeout: 3s
+      retries: 40
+    networks: [dle-net]
+
+  postgres-replica:
+    build:
+      context: ./docker/postgres-replica
+    image: dle-postgres-replica:16
+    container_name: dle-replica
+    restart: unless-stopped
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+    environment:
+      PRIMARY_HOST: postgres-primary
+      PRIMARY_PORT: "5432"
+      REPLICATOR_USER: ${REPLICATOR_USER:-replicator}
+      REPLICATOR_PASSWORD: ${REPLICATOR_PASSWORD:-repl-pass}
+    command:
+      - postgres
+      - -c
+      - port=5432
+      - -c
+      - hot_standby=on
+      - -c
+      - hot_standby_feedback=off
+      - -c
+      - max_standby_streaming_delay=2s
+    ports:
+      - "${REPLICA_HOST_PORT:-54322}:5432"
+    volumes:
+      - pg-replica-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-app} -d ${POSTGRES_DB:-deployment}"]
+      interval: 2s
+      timeout: 3s
+      retries: 40
+    networks: [dle-net]
+
+  api:
+    build:
+      context: ./backend
+    image: dle-api:latest
+    container_name: dle-api
+    restart: unless-stopped
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+      postgres-replica:
+        condition: service_healthy
+    environment:
+      # 容器网络内的 DSN（用户名/密码与上面一致）
+      PG_PRIMARY_DSN: postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-app-pass}@postgres-primary:5432/${POSTGRES_DB:-deployment}
+      PG_REPLICA_DSN: postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-app-pass}@postgres-replica:5432/${POSTGRES_DB:-deployment}
+      EXPORT_DIR: /data/exports
+      DEFAULT_DEADLINE_SECONDS: "${DEFAULT_DEADLINE_SECONDS:-120}"
+      DEFAULT_BATCH_SIZE: "${DEFAULT_BATCH_SIZE:-500}"
+      PG_CONNECT_TIMEOUT: "5"
+      PG_STATEMENT_TIMEOUT_MS: "30000"
+    ports:
+      - "${API_HOST_PORT:-8000}:8000"
+    volumes:
+      - export-data:/data/exports
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).status == 200 else 1)"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [dle-net]
+
+volumes:
+  pg-primary-data:
+  pg-replica-data:
+  export-data:
+
+networks:
+  dle-net:
+    driver: bridge

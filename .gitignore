@@ -1,0 +1,11 @@
+# 运行产物与本地实测环境
+data/
+*.csv
+.jobs.*.tmp
+**/__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# 本地原生 PG 栈（位于 $HOME/pgdemo，这里仅防止误放仓库内）
+.runtime-pg/
